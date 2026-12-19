@@ -1,79 +1,130 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0F172A"
-    android:gravity="center"
-    android:layoutDirection="rtl"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:fillViewport="true"
+    android:layoutDirection="rtl">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="@string/app_name"
-        android:textColor="#F8FAFC"
-        android:textSize="26sp"
-        android:textStyle="bold" />
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="24dp">
 
-    <TextView
-        android:id="@+id/tvStatus"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="@string/status_off"
-        android:textColor="#94A3B8"
-        android:textSize="16sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/app_name"
+            android:textColor="#F8FAFC"
+            android:textSize="26sp"
+            android:textStyle="bold" />
 
-    <Button
-        android:id="@+id/btnToggle"
-        android:layout_width="200dp"
-        android:layout_height="200dp"
-        android:layout_marginTop="32dp"
-        android:layout_marginBottom="32dp"
-        android:background="@drawable/bg_btn_off"
-        android:text="@string/start"
-        android:textColor="#FFFFFF"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/status_off"
+            android:textColor="#94A3B8"
+            android:textSize="16sp" />
 
-    <TextView
-        android:id="@+id/tvStats"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/stats"
-        android:textColor="#F8FAFC"
-        android:textSize="18sp" />
+        <Button
+            android:id="@+id/btnToggle"
+            android:layout_width="170dp"
+            android:layout_height="170dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="24dp"
+            android:background="@drawable/bg_btn_off"
+            android:text="@string/start"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/tvList"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:text="@string/list_size"
-        android:textColor="#94A3B8"
-        android:textSize="14sp" />
+        <RadioGroup
+            android:id="@+id/rgMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-    <Button
-        android:id="@+id/btnBrowser"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:background="@drawable/bg_btn_secondary"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:text="@string/open_browser"
-        android:textColor="#F8FAFC" />
+            <RadioButton
+                android:id="@+id/rbAds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#4ADE80"
+                android:text="@string/mode_ads"
+                android:textColor="#F8FAFC" />
 
-    <Button
-        android:id="@+id/btnUpdate"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:background="@drawable/bg_btn_secondary"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:text="@string/update_list"
-        android:textColor="#F8FAFC" />
+            <RadioButton
+                android:id="@+id/rbFw"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="#4ADE80"
+                android:text="@string/mode_fw"
+                android:textColor="#F8FAFC" />
+        </RadioGroup>
 
-</LinearLayout>
+        <LinearLayout
+            android:id="@+id/fwBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <RadioGroup
+                android:id="@+id/rgType"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <RadioButton
+                    android:id="@+id/rbBlack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="#F87171"
+                    android:text="@string/fw_black"
+                    android:textColor="#F8FAFC" />
+
+                <RadioButton
+                    android:id="@+id/rbWhite"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="#F87171"
+                    android:text="@string/fw_white"
+                    android:textColor="#F8FAFC" />
+            </RadioGroup>
+
+            <Button
+                android:id="@+id/btnApps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/choose_apps" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/fw_note"
+                android:textColor="#94A3B8"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnUpdate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/bg_btn_secondary"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:text="@string/update_list"
+            android:textColor="#F8FAFC" />
+
+    </LinearLayout>
+</ScrollView>

@@ -9,11 +9,11 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicLong
 
 /**
- * يُنشئ VPN محلياً (لا يخرج أي شيء إلى خادم VPN) لالتقاط استعلامات DNS فقط.
- * النطاقات الإعلانية يُرد عليها بـ 0.0.0.0، وبقية الاستعلامات تُمرَّر إلى DNS عادي.
+ * وضعان:
+ * - "ads": VPN محلي يلتقط استعلامات DNS فقط ويردّ على نطاقات الإعلانات بعنوان فارغ.
+ * - "fw" : جدار حماية؛ كل حركة التطبيقات المختارة تدخل إلى الـ VPN ثم تُسقَط فينقطع إنترنتها.
  */
 class AdVpnService : VpnService() {
 
@@ -22,13 +22,12 @@ class AdVpnService : VpnService() {
         const val ACTION_STOP = "com.adblocker.app.STOP"
 
         private const val VPN_ADDRESS = "10.111.222.1"
+        private const val VPN_ADDRESS6 = "fd00:1:fd00:1:fd00:1:fd00:1"
         private const val VPN_DNS = "10.111.222.2"
-        private const val UPSTREAM_DNS = "8.8.8.8"
+        private val UPSTREAMS = listOf("8.8.8.8", "1.1.1.1")
 
         @Volatile
         var running = false
-        val blockedCount = AtomicLong(0)
-        val totalCount = AtomicLong(0)
     }
 
     private class Query(val name: String, val qtype: Int, val end: Int)
@@ -36,6 +35,9 @@ class AdVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var worker: Thread? = null
     private val pool = Executors.newFixedThreadPool(8)
+
+    @Volatile
+    private var firewallMode = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -48,14 +50,35 @@ class AdVpnService : VpnService() {
 
     private fun startVpn() {
         if (running) return
-        BlockList.load(this)
-        val pfd = Builder()
-            .setSession("AdBlocker")
-            .addAddress(VPN_ADDRESS, 24)
-            .addDnsServer(VPN_DNS)
-            .addRoute(VPN_DNS, 32)
-            .setBlocking(true)
-            .establish() ?: return
+        firewallMode = Prefs.mode(this) == "fw"
+
+        val b = Builder().setSession("AdBlocker").addAddress(VPN_ADDRESS, 24).setBlocking(true)
+
+        if (firewallMode) {
+            b.addAddress(VPN_ADDRESS6, 128)
+            b.addRoute("0.0.0.0", 0)
+            b.addRoute("::", 0)
+            val apps = Prefs.apps(this)
+            if (Prefs.fwType(this) == "black") {
+                var added = 0
+                for (p in apps) {
+                    try { b.addAllowedApplication(p); added++ } catch (_: Exception) {}
+                }
+                if (added == 0) { stopSelf(); return }
+            } else {
+                try { b.addDisallowedApplication(packageName) } catch (_: Exception) {}
+                for (p in apps) {
+                    try { b.addDisallowedApplication(p) } catch (_: Exception) {}
+                }
+            }
+        } else {
+            if (BlockList.size() == 0) BlockList.load(this)
+            b.addDnsServer(VPN_DNS)
+            b.addRoute(VPN_DNS, 32)
+        }
+
+        val pfd = b.establish()
+        if (pfd == null) { stopSelf(); return }
         tun = pfd
         running = true
         worker = Thread { runLoop(pfd) }.also { it.start() }
@@ -69,6 +92,7 @@ class AdVpnService : VpnService() {
             while (running) {
                 val n = input.read(buf)
                 if (n <= 0) continue
+                if (firewallMode) continue            // جدار الحماية: إسقاط كل الحزم
                 handlePacket(buf.copyOf(n), output)
             }
         } catch (_: Exception) {
@@ -84,27 +108,25 @@ class AdVpnService : VpnService() {
         val ihl = (p[0].toInt() and 0xF) * 4
         if (p[9].toInt() != 17) return                            // UDP فقط
         if (len < ihl + 8) return
-        val dstPort = ((p[ihl + 2].toInt() and 0xFF) shl 8) or (p[ihl + 3].toInt() and 0xFF)
-        if (dstPort != 53) return
+        if (u16(p, ihl + 2) != 53) return
 
         val dns = p.copyOfRange(ihl + 8, len)
         val q = parseQuery(dns) ?: return
-        totalCount.incrementAndGet()
 
         if (BlockList.isBlocked(q.name)) {
-            blockedCount.incrementAndGet()
             writeReply(p, ihl, blockedResponse(dns, q), out)
         } else {
-            pool.execute { forward(p, ihl, dns, out) }
+            pool.execute { forward(p, ihl, dns, q, out) }
         }
     }
 
+    private fun u16(b: ByteArray, i: Int): Int =
+        ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+
     private fun parseQuery(dns: ByteArray): Query? {
         if (dns.size < 17) return null
-        val flags = ((dns[2].toInt() and 0xFF) shl 8) or (dns[3].toInt() and 0xFF)
-        if ((flags and 0x8000) != 0) return null                  // ليس استعلاماً
-        val qd = ((dns[4].toInt() and 0xFF) shl 8) or (dns[5].toInt() and 0xFF)
-        if (qd < 1) return null
+        if ((u16(dns, 2) and 0x8000) != 0) return null            // ليس استعلاماً
+        if (u16(dns, 4) < 1) return null
 
         var i = 12
         val sb = StringBuilder()
@@ -118,47 +140,104 @@ class AdVpnService : VpnService() {
             i += 1 + l
         }
         if (i + 4 > dns.size) return null
-        val qtype = ((dns[i].toInt() and 0xFF) shl 8) or (dns[i + 1].toInt() and 0xFF)
-        return Query(sb.toString(), qtype, i + 4)
+        return Query(sb.toString(), u16(dns, i), i + 4)
     }
 
-    /** ردّ DNS: A → 0.0.0.0 ، وغير ذلك (مثل AAAA) → ردّ فارغ. */
+    /** A → 0.0.0.0 ، AAAA → :: ، وأي نوع آخر → ردّ فارغ. */
     private fun blockedResponse(dns: ByteArray, q: Query): ByteArray {
-        val isA = q.qtype == 1
-        val r = ByteArray(q.end + if (isA) 16 else 0)
+        val extra = when (q.qtype) { 1 -> 16; 28 -> 28; else -> 0 }
+        val r = ByteArray(q.end + extra)
         System.arraycopy(dns, 0, r, 0, q.end)
-        r[2] = 0x81.toByte()                 // QR=1, RD=1
-        r[3] = 0x80.toByte()                 // RA=1, RCODE=0
-        r[6] = 0; r[7] = if (isA) 1 else 0   // عدد الإجابات
+        r[2] = 0x81.toByte()                                  // QR=1, RD=1
+        r[3] = 0x80.toByte()                                  // RA=1, RCODE=0
+        r[6] = 0
+        r[7] = (if (extra > 0) 1 else 0).toByte()             // عدد الإجابات
         r[8] = 0; r[9] = 0; r[10] = 0; r[11] = 0
-        if (isA) {
+        if (extra > 0) {
             var o = q.end
-            r[o++] = 0xC0.toByte(); r[o++] = 0x0C        // مؤشر إلى الاسم
-            r[o++] = 0; r[o++] = 1                       // TYPE A
-            r[o++] = 0; r[o++] = 1                       // CLASS IN
+            r[o++] = 0xC0.toByte(); r[o++] = 0x0C.toByte()    // مؤشر إلى الاسم
+            r[o++] = 0; r[o++] = q.qtype.toByte()             // TYPE
+            r[o++] = 0; r[o++] = 1                            // CLASS IN
             r[o++] = 0; r[o++] = 0; r[o++] = 0; r[o++] = 60   // TTL
-            r[o++] = 0; r[o++] = 4                       // RDLENGTH
-            // RDATA = 0.0.0.0 (أصفار)
+            r[o++] = 0; r[o++] = (if (q.qtype == 1) 4 else 16).toByte()   // RDLENGTH
+            // RDATA أصفار (0.0.0.0 أو ::)
         }
         return r
     }
 
-    private fun forward(orig: ByteArray, ihl: Int, dns: ByteArray, out: FileOutputStream) {
-        var s: DatagramSocket? = null
-        try {
-            s = DatagramSocket()
-            protect(s)                       // حتى لا يعود الاستعلام إلى الـ VPN نفسه
-            s.soTimeout = 4000
-            val addr = InetAddress.getByName(UPSTREAM_DNS)
-            s.send(DatagramPacket(dns, dns.size, addr, 53))
-            val rb = ByteArray(4096)
-            val rp = DatagramPacket(rb, rb.size)
-            s.receive(rp)
-            writeReply(orig, ihl, rb.copyOf(rp.length), out)
-        } catch (_: Exception) {
-        } finally {
-            try { s?.close() } catch (_: Exception) {}
+    private fun forward(orig: ByteArray, ihl: Int, dns: ByteArray, q: Query, out: FileOutputStream) {
+        for (server in UPSTREAMS) {
+            var s: DatagramSocket? = null
+            try {
+                s = DatagramSocket()
+                protect(s)                       // حتى لا يعود الاستعلام إلى الـ VPN نفسه
+                s.soTimeout = 3000
+                s.send(DatagramPacket(dns, dns.size, InetAddress.getByName(server), 53))
+                val rb = ByteArray(4096)
+                val rp = DatagramPacket(rb, rb.size)
+                s.receive(rp)
+                val resp = rb.copyOf(rp.length)
+                if (hasBlockedCname(resp)) {
+                    writeReply(orig, ihl, blockedResponse(dns, q), out)
+                } else {
+                    writeReply(orig, ihl, resp, out)
+                }
+                return
+            } catch (_: Exception) {
+            } finally {
+                try { s?.close() } catch (_: Exception) {}
+            }
         }
+    }
+
+    /** كشف التتبع المقنَّع: اسم عادي يشير بـ CNAME إلى نطاق إعلاني. */
+    private fun hasBlockedCname(r: ByteArray): Boolean {
+        try {
+            if (r.size < 12) return false
+            val qd = u16(r, 4)
+            val an = u16(r, 6)
+            var i = 12
+            for (k in 0 until qd) i = skipName(r, i) + 4
+            for (k in 0 until an) {
+                i = skipName(r, i)
+                val type = u16(r, i)
+                val rdlen = u16(r, i + 8)
+                val rd = i + 10
+                if (type == 5 && BlockList.isBlocked(readName(r, rd))) return true
+                i = rd + rdlen
+            }
+        } catch (_: Exception) {
+        }
+        return false
+    }
+
+    private fun skipName(r: ByteArray, off: Int): Int {
+        var i = off
+        while (true) {
+            val l = r[i].toInt() and 0xFF
+            if (l == 0) return i + 1
+            if ((l and 0xC0) == 0xC0) return i + 2
+            i += 1 + l
+        }
+    }
+
+    private fun readName(r: ByteArray, off: Int): String {
+        val sb = StringBuilder()
+        var i = off
+        var jumps = 0
+        while (true) {
+            val l = r[i].toInt() and 0xFF
+            if (l == 0) break
+            if ((l and 0xC0) == 0xC0) {
+                i = ((l and 0x3F) shl 8) or (r[i + 1].toInt() and 0xFF)
+                if (++jumps > 10) break
+                continue
+            }
+            if (sb.isNotEmpty()) sb.append('.')
+            sb.append(String(r, i + 1, l, Charsets.US_ASCII))
+            i += 1 + l
+        }
+        return sb.toString()
     }
 
     private fun writeReply(orig: ByteArray, ihl: Int, payload: ByteArray, out: FileOutputStream) {

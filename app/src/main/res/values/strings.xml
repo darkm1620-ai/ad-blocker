@@ -3,12 +3,24 @@
     <string name="app_name">حاجب الإعلانات</string>
     <string name="start">تشغيل</string>
     <string name="stop">إيقاف</string>
-    <string name="status_on">الحماية من الإعلانات تعمل</string>
+    <string name="status_on">حجب الإعلانات يعمل</string>
+    <string name="status_fw_on">جدار الحماية يعمل</string>
     <string name="status_off">الحماية متوقفة</string>
-    <string name="stats">تم حجب %1$d من %2$d طلب</string>
-    <string name="list_size">عدد النطاقات في القائمة: %1$d</string>
+
+    <string name="mode_ads">حجب الإعلانات (في كل التطبيقات والمتصفحات)</string>
+    <string name="mode_fw">جدار الحماية (التحكم بإنترنت التطبيقات)</string>
+    <string name="fw_black">قطع الإنترنت عن التطبيقات المحددة</string>
+    <string name="fw_white">السماح للمحددة فقط وقطع الإنترنت عن الباقي</string>
+    <string name="choose_apps">اختيار التطبيقات</string>
+    <string name="fw_note">ملاحظة: يسمح أندرويد بـ VPN واحد فقط، لذلك لا يعمل حجب الإعلانات أثناء تشغيل جدار الحماية. أوقف أحدهما قبل تغيير الوضع.</string>
+    <string name="choose_apps_first">اختر تطبيقاً واحداً على الأقل أولاً</string>
+
+    <string name="apps_hint_black">فعّل المفتاح للتطبيقات التي تريد قطع الإنترنت عنها.</string>
+    <string name="apps_hint_white">فعّل المفتاح للتطبيقات المسموح لها بالإنترنت. أي تطبيق غير مفعّل سيُقطع عنه الإنترنت.</string>
+    <string name="search_hint">ابحث عن تطبيق</string>
+    <string name="show_system">إظهار تطبيقات النظام</string>
+
     <string name="update_list">تحديث قائمة الحجب</string>
-    <string name="open_browser">المتصفح بلا إعلانات (يوتيوب والمواقع)</string>
     <string name="updating">جاري تحديث القائمة…</string>
     <string name="update_ok">تم التحديث: %1$d نطاق</string>
     <string name="update_fail">فشل التحديث، تحقق من الإنترنت</string>

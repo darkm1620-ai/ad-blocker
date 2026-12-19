@@ -96,3 +96,19 @@ segment.io
 an.yandex.ru
 mc.yandex.ru
 adfox.yandex.ru
+# منع الالتفاف: خوادم DNS المشفّرة (DoH) التي تتجاوز الحجب
+dns.google
+dns.google.com
+cloudflare-dns.com
+mozilla.cloudflare-dns.com
+chrome.cloudflare-dns.com
+one.one.one.one
+dns.quad9.net
+doh.opendns.com
+dns.nextdns.io
+doh.cleanbrowsing.org
+doh.dns.sb
+dns.adguard.com
+dns.adguard-dns.com
+doh.li
+doh.libredns.gr

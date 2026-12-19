@@ -5,21 +5,29 @@ import android.net.VpnService
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import java.net.HttpURLConnection
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var btnToggle: Button
     private lateinit var btnUpdate: Button
+    private lateinit var btnApps: Button
     private lateinit var tvStatus: TextView
-    private lateinit var tvStats: TextView
-    private lateinit var tvList: TextView
+    private lateinit var rgMode: RadioGroup
+    private lateinit var rgType: RadioGroup
+    private lateinit var rbAds: RadioButton
+    private lateinit var rbFw: RadioButton
+    private lateinit var rbBlack: RadioButton
+    private lateinit var rbWhite: RadioButton
+    private lateinit var fwBox: LinearLayout
 
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
@@ -40,27 +48,48 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         btnToggle = findViewById(R.id.btnToggle)
         btnUpdate = findViewById(R.id.btnUpdate)
+        btnApps = findViewById(R.id.btnApps)
         tvStatus = findViewById(R.id.tvStatus)
-        tvStats = findViewById(R.id.tvStats)
-        tvList = findViewById(R.id.tvList)
+        rgMode = findViewById(R.id.rgMode)
+        rgType = findViewById(R.id.rgType)
+        rbAds = findViewById(R.id.rbAds)
+        rbFw = findViewById(R.id.rbFw)
+        rbBlack = findViewById(R.id.rbBlack)
+        rbWhite = findViewById(R.id.rbWhite)
+        fwBox = findViewById(R.id.fwBox)
 
-        Thread {
-            BlockList.load(this)
-            runOnUiThread { render() }
-        }.start()
+        if (Prefs.mode(this) == "fw") rbFw.isChecked = true else rbAds.isChecked = true
+        if (Prefs.fwType(this) == "white") rbWhite.isChecked = true else rbBlack.isChecked = true
+
+        rgMode.setOnCheckedChangeListener { _, id ->
+            Prefs.setMode(this, if (id == R.id.rbFw) "fw" else "ads")
+            render()
+        }
+        rgType.setOnCheckedChangeListener { _, id ->
+            Prefs.setFwType(this, if (id == R.id.rbWhite) "white" else "black")
+            render()
+        }
+        btnApps.setOnClickListener { startActivity(Intent(this, AppsActivity::class.java)) }
+        btnUpdate.setOnClickListener { updateList() }
 
         btnToggle.setOnClickListener {
             if (AdVpnService.running) {
                 startService(Intent(this, AdVpnService::class.java).setAction(AdVpnService.ACTION_STOP))
             } else {
-                val prepare = VpnService.prepare(this)
-                if (prepare != null) vpnPermission.launch(prepare) else startVpn()
+                if (Prefs.mode(this) == "fw" && Prefs.fwType(this) == "black" && Prefs.apps(this).isEmpty()) {
+                    Toast.makeText(this, R.string.choose_apps_first, Toast.LENGTH_LONG).show()
+                } else {
+                    val prepare = VpnService.prepare(this)
+                    if (prepare != null) vpnPermission.launch(prepare) else startVpn()
+                }
             }
         }
-        btnUpdate.setOnClickListener { updateList() }
-        findViewById<Button>(R.id.btnBrowser).setOnClickListener {
-            startActivity(Intent(this, BrowserActivity::class.java))
-        }
+
+        // تحميل القائمة، وتحديثها تلقائياً كل 3 أيام
+        Thread {
+            BlockList.load(this)
+            if (BlockList.isStale(this)) BlockList.updateFromWeb(this)
+        }.start()
     }
 
     private fun startVpn() {
@@ -69,36 +98,33 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         val on = AdVpnService.running
+        val fw = Prefs.mode(this) == "fw"
         btnToggle.setText(if (on) R.string.stop else R.string.start)
         btnToggle.setBackgroundResource(if (on) R.drawable.bg_btn_on else R.drawable.bg_btn_off)
-        tvStatus.setText(if (on) R.string.status_on else R.string.status_off)
-        tvStats.text = getString(
-            R.string.stats,
-            AdVpnService.blockedCount.get(),
-            AdVpnService.totalCount.get()
+        tvStatus.setText(
+            when {
+                !on -> R.string.status_off
+                fw -> R.string.status_fw_on
+                else -> R.string.status_on
+            }
         )
-        tvList.text = getString(R.string.list_size, BlockList.size())
+        fwBox.visibility = if (fw) View.VISIBLE else View.GONE
+        val editable = !on
+        rbAds.isEnabled = editable
+        rbFw.isEnabled = editable
+        rbBlack.isEnabled = editable
+        rbWhite.isEnabled = editable
     }
 
     private fun updateList() {
         btnUpdate.isEnabled = false
         Toast.makeText(this, R.string.updating, Toast.LENGTH_SHORT).show()
         Thread {
-            var count = 0
-            try {
-                val conn = URL("https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts")
-                    .openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                count = BlockList.saveFromHosts(this, text)
-            } catch (_: Exception) {
-            }
+            val count = BlockList.updateFromWeb(this)
             runOnUiThread {
                 btnUpdate.isEnabled = true
                 val msg = if (count > 0) getString(R.string.update_ok, count) else getString(R.string.update_fail)
                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                render()
             }
         }.start()
     }
