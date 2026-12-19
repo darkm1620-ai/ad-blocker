@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">حاجب الإعلانات</string>
+    <string name="start">تشغيل</string>
+    <string name="stop">إيقاف</string>
+    <string name="status_on">الحماية من الإعلانات تعمل</string>
+    <string name="status_off">الحماية متوقفة</string>
+    <string name="stats">تم حجب %1$d من %2$d طلب</string>
+    <string name="list_size">عدد النطاقات في القائمة: %1$d</string>
+    <string name="update_list">تحديث قائمة الحجب</string>
+    <string name="open_browser">المتصفح بلا إعلانات (يوتيوب والمواقع)</string>
+    <string name="updating">جاري تحديث القائمة…</string>
+    <string name="update_ok">تم التحديث: %1$d نطاق</string>
+    <string name="update_fail">فشل التحديث، تحقق من الإنترنت</string>
+    <string name="permission_denied">يجب الموافقة على إذن VPN المحلي ليعمل التطبيق</string>
+</resources>
